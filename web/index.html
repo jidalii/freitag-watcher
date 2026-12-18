@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FREITAG Watcher</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e4e2dc;
+    --accent: #1f6f4a; --accent-soft: #e3f1e9; --warn: #9a5b00; --warn-soft: #fbefdc;
+    --bad: #a33a2a; --bad-soft: #f8e3df; --idle: #5a5f6b; --idle-soft: #eceef2;
+    --radius: 10px; --photo-bg: #ecebe6;
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151514; --panel: #1f1f1d; --ink: #ecebe7; --muted: #9b9a94; --line: #33332f;
+      --accent: #6cc59a; --accent-soft: #1d3329; --warn: #e2a95a; --warn-soft: #3a2c17;
+      --bad: #ee8a78; --bad-soft: #3b211c; --idle: #a9afbb; --idle-soft: #2a2c31;
+      --photo-bg: #2b2b28;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.02em; }
+  h2 { font-size: 15px; margin: 0; }
+  .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;
+          font-weight: 600; font-size: 13px; background: var(--idle-soft); color: var(--idle); }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: var(--accent-soft); color: var(--accent); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.busy::before { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  .sub { color: var(--muted); font-size: 13px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat, section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .stat { padding: 14px 16px; }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .stat .value { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  section { margin-bottom: 20px; overflow: hidden; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+                  padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .empty { padding: 22px 16px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; padding: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .card.fresh { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card.gone .photo img { opacity: 0.45; filter: grayscale(0.7); }
+  .card .body { padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 3px; }
+  .card .name { font-weight: 650; display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+  .card .meta { color: var(--muted); font-size: 13px; }
+  .card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+  .photo { display: block; background: var(--photo-bg); overflow: hidden; aspect-ratio: 1 / 1; border-bottom: 1px solid var(--line); }
+  .photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .photo.missing { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: center; }
+  .filters label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+                  background: var(--bg); color: var(--ink); }
+  input[type=search] { min-width: 220px; }
+  input[type=number] { width: 86px; }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  button.link { border: none; background: none; color: var(--accent); padding: 6px 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg);
+          font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .chip[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+  tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; }
+  a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  a:hover { text-decoration: underline; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--accent-soft); color: var(--accent); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .tag.idle { background: var(--idle-soft); color: var(--idle); }
+  .sku { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
+  .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+  .feed td.thumb { width: 56px; padding-right: 0; }
+  .feed .photo { width: 44px; height: 44px; border-radius: 6px; border: none; }
+  .more { display: flex; justify-content: center; padding: 0 16px 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>FREITAG Watcher</h1>
+    <span id="phase" class="pill">Connecting…</span>
+    <span id="countdown" class="sub"></span>
+    <span class="spacer"></span>
+    <button id="scan-quick" title="Look for new arrivals now">Scan now</button>
+    <button id="scan-full" title="Re-read every bag and check which ones sold out">Full scan</button>
+  </header>
+
+  <div id="offline" class="banner" hidden>Can't reach the watcher. Is it still running?</div>
+  <div id="last-error" class="banner" hidden></div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">In stock</div><div class="value" id="st-available">–</div><div class="hint" id="st-models"></div></div>
+    <div class="stat"><div class="label">New in 24 h</div><div class="value" id="st-new">–</div></div>
+    <div class="stat"><div class="label">Gone in 24 h</div><div class="value" id="st-gone">–</div><div class="hint">sold out or delisted</div></div>
+    <div class="stat"><div class="label">Last scan</div><div class="value" id="st-last">–</div><div class="hint" id="st-last-hint"></div></div>
+    <div class="stat"><div class="label">Last full scan</div><div class="value" id="st-full">–</div><div class="hint" id="st-full-hint"></div></div>
+  </div>
+
+  <section>
+    <div class="section-head">
+      <h2>New arrivals <span id="arrivals-count" class="sub"></span></h2>
+      <div class="chips" id="arrivals-window"></div>
+    </div>
+    <div id="arrivals" class="grid"></div>
+    <div id="arrivals-empty" class="empty" hidden></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Bags <span id="bags-count" class="sub"></span></h2>
+      <button class="link" id="reset">Reset filters</button>
+    </div>
+    <div class="filters">
+      <input id="f-q" type="search" placeholder="Search model, colour or SKU">
+      <label>Model <select id="f-model"></select></label>
+      <label>Colour <select id="f-color"></select></label>
+      <label>Status
+        <select id="f-status">
+          <option value="available">Available</option>
+          <option value="gone">Sold out or delisted</option>
+          <option value="sold_out">Sold out</option>
+          <option value="delisted">Delisted</option>
+          <option value="all">All</option>
+        </select>
+      </label>
+      <label>Arrived
+        <select id="f-arrived">
+          <option value="">Any time</option>
+          <option value="24">Last 24 h</option>
+          <option value="72">Last 3 days</option>
+          <option value="168">Last 7 days</option>
+          <option value="720">Last 30 days</option>
+        </select>
+      </label>
+      <label>Price <input id="f-min" type="number" min="0" placeholder="min"> – <input id="f-max" type="number" min="0" placeholder="max"></label>
+      <label>Sort
+        <select id="f-sort">
+          <option value="newest">Newest first</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+          <option value="model">Model</option>
+          <option value="changed">Recently changed</option>
+        </select>
+      </label>
+    </div>
+    <div id="bags" class="grid"></div>
+    <div id="bags-empty" class="empty" hidden>No bags match these filters.</div>
+    <div class="more"><button id="bags-more" hidden>Show more</button></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Activity</h2>
+      <div class="chips" id="feed-kinds"></div>
+    </div>
+    <div class="table-wrap">
+      <table class="feed"><tbody id="feed"></tbody></table>
+    </div>
+    <div id="feed-empty" class="empty" hidden>Nothing yet. Arrivals, sell-outs and restocks will show up here.</div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Recent scans</h2><span class="sub" id="settings"></span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Kind</th><th>When</th><th>Took</th><th>Requests</th><th>In stock</th><th>New</th><th>Gone</th><th>Result</th></tr></thead>
+        <tbody id="scans"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="sub">Times are New York time. Bags already in stock when a model was first scanned count as the baseline, not as new arrivals. Sold-out and delisted bags stay listed for 30 days.</p>
+</main>
+
+<script>
+"use strict";
+const STATUS_MS = 5_000;
+const GONE_DAYS = 30;
+const PAGE = 120;
+const PHASES = {
+  starting:   ["Starting", ""],
+  quick_scan: ["Scanning", "ok busy"],
+  full_scan:  ["Full scan", "ok busy"],
+  idle:       ["Watching", "ok"],
+  waiting:    ["Outside the scan window", ""],
+  backoff:    ["Backing off (site refused)", "warn"],
+};
+const STATUS_TAG = {
+  available: ["Available", "ok"], sold_out: ["Sold out", "bad"], delisted: ["Delisted", "idle"],
+};
+const EVENT_TAG = {
+  new: ["New", "ok"], restocked: ["Back in stock", "ok"], sold_out: ["Sold out", "bad"], delisted: ["Delisted", "idle"],
+};
+const WINDOWS = [["24 h", 24], ["3 days", 72], ["7 days", 168], ["30 days", 720]];
+const nyTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+});
+const $ = (id) => document.getElementById(id);
+
+let status = null, products = [], events = [];
+let lastScanKey = "", lastStatusBody = "";
+let shown = PAGE;
+const ui = { arrivals: 24, feedKind: "" };
+const renderKeys = {};
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === null) continue;
+    if (key === "class") node.className = value; else node.setAttribute(key, value);
+  }
+  for (const child of children) node.append(child instanceof Node ? child : String(child ?? ""));
+  return node;
+}
+
+// Links and photos come from scraped data: allow only the store and its image bucket.
+function safeLink(url, content) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" && parsed.hostname === "freitag.ch") {
+      return el("a", { href: parsed.href, target: "_blank", rel: "noopener noreferrer" }, content);
+    }
+  } catch (_) { /* fall through */ }
+  return el("span", {}, content);
+}
+const IMAGE_HOST = "frtg-product-images.s3.amazonaws.com";
+function photo(p) {
+  let src = null;
+  try {
+    const parsed = new URL(p.image);
+    if (parsed.protocol === "https:" && parsed.hostname === IMAGE_HOST) src = parsed.href;
+  } catch (_) { /* no photo */ }
+  if (!src) return el("div", { class: "photo missing" }, "No photo");
+  const img = el("img", { src, alt: `${p.model} ${p.name}`, loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+  img.addEventListener("error", () => img.replaceWith(document.createTextNode("No photo")), { once: true });
+  const link = safeLink(p.url, img);
+  link.classList.add("photo");
+  return link;
+}
+
+const hoursAgo = (iso) => (Date.now() - new Date(iso)) / 3_600_000;
+function ago(iso) {
+  if (!iso) return "never";
+  const minutes = Math.round((Date.now() - new Date(iso)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : nyTime.format(new Date(iso));
+}
+function until(iso) {
+  const s = Math.max(0, Math.round((new Date(iso) - Date.now()) / 1000));
+  if (s >= 3600) return `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+const priceValue = (p) => p.price ? p.price.minor / 10 ** p.price.digits : null;
+const priceText = (p) => p.price ? `${p.price.currency} ${priceValue(p).toFixed(p.price.digits)}` : "–";
+const colorsOf = (p) => p.color.split(" / ").filter((c) => c && c !== "unknown");
+const isNew = (p, hours) => !p.baseline && hoursAgo(p.first_seen) <= hours;
+const statusTag = (s) => { const [label, tone] = STATUS_TAG[s] ?? [s, "idle"]; return el("span", { class: `tag ${tone}` }, label); };
+
+// ---- filters, kept in the URL so a reload or bookmark keeps them ----
+const FILTERS = { q: "f-q", model: "f-model", color: "f-color", status: "f-status", arrived: "f-arrived", min: "f-min", max: "f-max", sort: "f-sort" };
+const DEFAULTS = { q: "", model: "", color: "", status: "available", arrived: "", min: "", max: "", sort: "newest" };
+function readFilters() {
+  return Object.fromEntries(Object.entries(FILTERS).map(([k, id]) => [k, $(id).value]));
+}
+function writeHash() {
+  const f = readFilters();
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== DEFAULTS[k]) params.set(k, v);
+  if (ui.arrivals !== 24) params.set("window", ui.arrivals);
+  const hash = params.toString();
+  history.replaceState(null, "", hash ? `#${hash}` : location.pathname);
+}
+function loadHash() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  for (const [k, id] of Object.entries(FILTERS)) {
+    const v = params.get(k);
+    if (v === null) continue;
+    const input = $(id);
+    if (input.tagName === "SELECT" && ![...input.options].some((o) => o.value === v)) {
+      input.append(el("option", { value: v }, v)); // model/colour options arrive later
+    }
+    input.value = v;
+  }
+  const w = Number(params.get("window"));
+  if (WINDOWS.some(([, h]) => h === w)) ui.arrivals = w;
+}
+
+function fillSelect(select, allLabel, values) {
+  const chosen = select.value;
+  const key = values.map(([v, label]) => `${v}=${label}`).join("|");
+  if (select.dataset.key === key) return;
+  select.dataset.key = key;
+  select.replaceChildren(el("option", { value: "" }, allLabel), ...values.map(([v, label]) => el("option", { value: v }, label)));
+  select.value = values.some(([v]) => v === chosen) ? chosen : "";
+}
+
+function updateFilterOptions() {
+  const models = status?.settings.models ?? [];
+  const byModel = new Map(models.map((m) => [m, { name: "", n: 0 }]));
+  const colors = new Map();
+  for (const p of products) {
+    const m = byModel.get(p.model) ?? { name: "", n: 0 };
+    m.name ||= p.name;
+    if (p.status === "available") m.n++;
+    byModel.set(p.model, m);
+    for (const c of colorsOf(p)) colors.set(c, (colors.get(c) ?? 0) + (p.status === "available" ? 1 : 0));
+  }
+  fillSelect($("f-model"), "All models",
+    [...byModel].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([m, { name, n }]) => [m, `${m} ${name} (${n})`]));
+  fillSelect($("f-color"), "All colours",
+    [...colors].sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => [c, `${c} (${n})`]));
+}
+
+function filtered() {
+  const f = readFilters();
+  const q = f.q.trim().toLowerCase();
+  const min = f.min === "" ? null : Number(f.min);
+  const max = f.max === "" ? null : Number(f.max);
+  const arrived = f.arrived === "" ? null : Number(f.arrived);
+  const list = products.filter((p) => {
+    if (f.status === "gone" ? p.status === "available" : f.status !== "all" && p.status !== f.status) return false;
+    if (f.model && p.model !== f.model) return false;
+    if (f.color && !colorsOf(p).includes(f.color)) return false;
+    if (arrived !== null && !isNew(p, arrived)) return false;
+    const price = priceValue(p);
+    if (min !== null && (price === null || price < min)) return false;
+    if (max !== null && (price === null || price > max)) return false;
+    if (q && !`${p.model} ${p.name} ${p.color} ${p.sku} ${p.category ?? ""}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const cmp = {
+    newest: (a, b) => b.first_seen.localeCompare(a.first_seen) || a.sku.localeCompare(b.sku),
+    "price-asc": (a, b) => (priceValue(a) ?? Infinity) - (priceValue(b) ?? Infinity),
+    "price-desc": (a, b) => (priceValue(b) ?? -Infinity) - (priceValue(a) ?? -Infinity),
+    model: (a, b) => a.model.localeCompare(b.model, undefined, { numeric: true }) || a.color.localeCompare(b.color),
+    changed: (a, b) => b.status_changed_at.localeCompare(a.status_changed_at),
+  }[f.sort] ?? (() => 0);
+  return list.sort(cmp);
+}
+
+function card(p, { highlight = false } = {}) {
+  const fresh = isNew(p, 24);
+  const classes = ["card", highlight && fresh ? "fresh" : "", p.status !== "available" ? "gone" : ""].join(" ");
+  return el("div", { class: classes },
+    photo(p),
+    el("div", { class: "body" },
+      el("div", { class: "name" }, el("span", {}, `${p.model} ${p.name}`), el("span", { class: "num" }, priceText(p))),
+      el("div", { class: "meta" }, p.color),
+      el("div", { class: "row" },
+        el("span", { class: "meta", title: nyTime.format(new Date(p.first_seen)) },
+          p.baseline ? "In stock since first scan" : `Arrived ${ago(p.first_seen)}`),
+        p.status === "available" ? (fresh && !p.baseline ? el("span", { class: "tag ok" }, "New") : "") : statusTag(p.status)),
+      el("div", { class: "row" }, el("span", { class: "sku" }, p.sku), safeLink(p.url, "View →"))));
+}
+
+// Rebuilding cards restarts image loads; only rebuild when the content changed.
+function replaceIfChanged(name, container, key, build) {
+  if (renderKeys[name] === key) return false;
+  renderKeys[name] = key;
+  container.replaceChildren(...build());
+  return true;
+}
+
+function renderArrivals() {
+  const list = products.filter((p) => isNew(p, ui.arrivals))
+    .sort((a, b) => b.first_seen.localeCompare(a.first_seen));
+  replaceIfChanged("arrivals", $("arrivals"), JSON.stringify([ui.arrivals, list.map((p) => [p.sku, p.status])]),
+    () => list.map((p) => card(p, { highlight: true })));
+  const available = list.filter((p) => p.status === "available").length;
+  $("arrivals-count").textContent = list.length ? `(${list.length}, ${available} still available)` : "";
+  $("arrivals").hidden = !list.length;
+  $("arrivals-empty").hidden = !!list.length;
+  const label = WINDOWS.find(([, h]) => h === ui.arrivals)[0];
+  $("arrivals-empty").textContent = `No new bags in the last ${label}.` +
+    (products.length && products.every((p) => p.baseline) ? " The first scan only records what's already in stock." : "");
+  $("arrivals-window").replaceChildren(...WINDOWS.map(([label, h]) => {
+    const chip = el("button", { class: "chip", "aria-pressed": String(h === ui.arrivals) }, label);
+    chip.addEventListener("click", () => { ui.arrivals = h; writeHash(); renderArrivals(); });
+    return chip;
+  }));
+}
+
+function renderBags() {
+  const list = filtered();
+  const visible = list.slice(0, shown);
+  replaceIfChanged("bags", $("bags"), JSON.stringify(visible.map((p) => [p.sku, p.status, p.first_seen])),
+    () => visible.map((p) => card(p)));
+  $("bags-count").textContent = `(${list.length} of ${products.length})`;
+  $("bags").hidden = !list.length;
+  $("bags-empty").hidden = !!list.length;
+  $("bags-more").hidden = list.length <= shown;
+  $("bags-more").textContent = `Show more (${list.length - shown} left)`;
+}
+
+function renderFeed() {
+  const list = events.filter((e) => !ui.feedKind || e.kind === ui.feedKind).slice(0, 150);
+  replaceIfChanged("feed", $("feed"), JSON.stringify([ui.feedKind, list.map((e) => e.id)]), () => list.map((e) => {
+    const [label, tone] = EVENT_TAG[e.kind] ?? [e.kind, "idle"];
+    return el("tr", {},
+      el("td", { class: "thumb" }, photo(e)),
+      el("td", {}, el("span", { class: `tag ${tone}` }, label)),
+      el("td", {}, el("div", {}, `${e.model} ${e.name}`), el("div", { class: "sku" }, e.sku)),
+      el("td", { class: "sub" }, e.color),
+      el("td", { class: "num" }, priceText(e)),
+      el("td", { class: "sub", title: nyTime.format(new Date(e.at)) }, ago(e.at)),
+      el("td", {}, safeLink(e.url, "View →")));
+  }));
+  $("feed-empty").hidden = !!list.length;
+  const kinds = [["All", ""], ["New", "new"], ["Sold out", "sold_out"], ["Delisted", "delisted"], ["Restocked", "restocked"]];
+  $("feed-kinds").replaceChildren(...kinds.map(([label, kind]) => {
+    const n = kind ? events.filter((e) => e.kind === kind).length : events.length;
+    const chip = el("button", { class: "chip", "aria-pressed": String(ui.feedKind === kind) }, `${label} ${n}`);
+    chip.addEventListener("click", () => { ui.feedKind = kind; renderFeed(); });
+    return chip;
+  }));
+}
+
+function renderStatus() {
+  const { live, stats, scans, settings } = status;
+  const [label, tone] = PHASES[live.phase] ?? [live.phase, ""];
+  $("phase").textContent = label;
+  $("phase").className = `pill ${tone}`;
+  renderCountdown();
+  $("last-error").hidden = !live.last_error;
+  $("last-error").textContent = live.last_error ? `Last scan failed: ${live.last_error}` : "";
+  $("st-available").textContent = stats.available.toLocaleString();
+  $("st-models").textContent = `${settings.models.length} models · ${settings.currency}`;
+  $("st-new").textContent = stats.new_24h;
+  $("st-gone").textContent = stats.gone_24h;
+  const last = scans.find((s) => s.ok);
+  $("st-last").textContent = last ? ago(last.started_at) : "–";
+  $("st-last-hint").textContent = last ? `${last.kind}, ${last.duration_ms} ms, ${last.requests} request${last.requests === 1 ? "" : "s"}` : "";
+  const full = scans.find((s) => s.ok && s.kind === "full");
+  $("st-full").textContent = full ? ago(full.started_at) : "–";
+  $("st-full-hint").textContent = full ? `${full.seen} bags, ${full.gone} gone` : "not within the recent scans";
+  const busy = live.phase === "quick_scan" || live.phase === "full_scan";
+  $("scan-quick").disabled = busy;
+  $("scan-full").disabled = busy;
+
+  const window = settings.all_hours ? "all day" : `${settings.window[0]}:00–${settings.window[1]}:00 NY`;
+  $("settings").textContent = `Quick scan every ${duration(settings.interval_secs)} (${window}${settings.weekends ? ", every day" : ", Mon–Fri"})` +
+    (settings.full_scan_enabled ? ` · full scan every ${duration(settings.full_scan_every_secs)}` : " · full scan off");
+  $("scans").replaceChildren(...scans.slice(0, 12).map((s) => el("tr", {},
+    el("td", {}, s.kind === "full" ? el("span", { class: "tag warn" }, "Full") : el("span", { class: "tag idle" }, "Quick")),
+    el("td", { title: nyTime.format(new Date(s.started_at)) }, ago(s.started_at)),
+    el("td", { class: "num" }, `${s.duration_ms} ms`),
+    el("td", { class: "num" }, s.requests),
+    el("td", { class: "num" }, s.seen),
+    el("td", { class: "num" }, s.new),
+    el("td", { class: "num" }, s.kind === "full" ? s.gone : "–"),
+    el("td", {}, s.ok ? el("span", { class: "tag ok" }, "OK") : el("span", { class: "tag bad", title: s.error ?? "" }, "Failed")))));
+}
+
+function duration(secs) {
+  if (secs % 86400 === 0) return `${secs / 86400} d`;
+  if (secs % 3600 === 0) return `${secs / 3600} h`;
+  if (secs % 60 === 0) return `${secs / 60} min`;
+  return `${secs} s`;
+}
+
+function renderCountdown() {
+  if (!status) return;
+  const { live } = status;
+  const parts = [];
+  if (live.phase === "waiting") parts.push("Waiting for the scan window");
+  else if (live.next_quick && live.phase !== "quick_scan") parts.push(`Next scan in ${until(live.next_quick)}`);
+  if (live.next_full && live.phase !== "full_scan") parts.push(`full scan in ${until(live.next_full)}`);
+  $("countdown").textContent = parts.join(" · ");
+}
+
+function renderData() {
+  updateFilterOptions();
+  renderArrivals();
+  renderBags();
+  renderFeed();
+}
+
+async function getJSON(url) {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
+async function refreshData() {
+  const [p, e] = await Promise.all([getJSON(`/api/products?gone_days=${GONE_DAYS}`), getJSON("/api/events?limit=500")]);
+  products = JSON.parse(p);
+  events = JSON.parse(e);
+  renderData();
+}
+
+async function poll() {
+  try {
+    const body = await getJSON("/api/status");
+    $("offline").hidden = true;
+    if (body !== lastStatusBody) {
+      lastStatusBody = body;
+      status = JSON.parse(body);
+      renderStatus();
+      // Reload bags only after a scan has finished.
+      const scanKey = status.scans[0] ? `${status.scans[0].started_at}` : "none";
+      if (scanKey !== lastScanKey) {
+        lastScanKey = scanKey;
+        await refreshData();
+      }
+    } else {
+      renderStatus();
+    }
+  } catch (_) {
+    $("offline").hidden = false;
+  } finally {
+    setTimeout(poll, STATUS_MS);
+  }
+}
+
+async function trigger(full) {
+  $("scan-quick").disabled = $("scan-full").disabled = true;
+  try {
+    await fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ full }) });
+  } finally {
+    setTimeout(poll, 300);
+  }
+}
+
+loadHash();
+for (const id of Object.values(FILTERS)) {
+  $(id).addEventListener("input", () => { shown = PAGE; writeHash(); renderBags(); });
+}
+$("reset").addEventListener("click", () => {
+  for (const [k, id] of Object.entries(FILTERS)) $(id).value = DEFAULTS[k];
+  shown = PAGE; writeHash(); renderBags();
+});
+$("bags-more").addEventListener("click", () => { shown += PAGE; renderBags(); });
+$("scan-quick").addEventListener("click", () => trigger(false));
+$("scan-full").addEventListener("click", () => trigger(true));
+updateFilterOptions();
+setInterval(renderCountdown, 1000);
+// Keep "x min ago" fresh without re-rendering photos.
+setInterval(() => { if (status) { renderStatus(); renderKeys.feed = ""; renderFeed(); } }, 60_000);
+poll();
+</script>
+</body>
+</html>

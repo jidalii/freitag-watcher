@@ -1,0 +1,8 @@
+target/
+data/
+*.db
+*.db-wal
+*.db-shm
+watcher.log
+watcher.pid
+.backup-*.tar.gz

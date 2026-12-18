@@ -1,0 +1,64 @@
+# FREITAG Watcher configuration.
+#
+# The watcher reads ./freitag.toml, or the file given with --config.
+# Every setting is optional; the values below are the defaults.
+# Command-line flags override this file for a single run.
+
+# Model numbers to watch. Every in-stock bag of each model is tracked, not just
+# the first page the website shows. `freitag-watcher models` lists the codes.
+models = ["F306", "F155", "F553", "F14", "F41", "F42"]
+
+# Price currency, which also picks the regional store for product links:
+# usd, cny, chf, eur, gbp or jpy.
+currency = "usd"
+
+# SQLite database. A relative path is relative to this file.
+database = "data/freitag.db"
+
+[scan]
+# How often to look for new arrivals. Durations look like "30s", "5m", "1h".
+# The minimum is 10s. A quick scan is one small, compressed request, so a short
+# interval is cheap, but please stay polite to the store.
+interval = "15m"
+
+# Randomly lengthen or shorten each interval by up to this many percent,
+# so scans don't run at exactly the same second every time.
+jitter_percent = 10
+
+# Bags per request in a quick scan, newest first. More pages are fetched
+# only when a page still contains bags the watcher hasn't seen.
+page_size = 48
+
+# Scan only inside this New York time window: [start hour, end hour).
+window = [3, 12]
+# Ignore the window and scan around the clock.
+all_hours = false
+# Also scan on Saturdays and Sundays.
+weekends = false
+# Outside the window, scan at this slower cadence instead of pausing.
+# Leave it out (or comment it out) to pause outside the window.
+# outside_window = "2h"
+
+# Parallel requests during a full scan.
+concurrency = 4
+
+# Give up on a request after this long.
+timeout = "20s"
+
+[full_scan]
+# The full scan reads every in-stock bag of every watched model, then asks the
+# store about bags that disappeared to tell "sold out" from "delisted".
+# It also runs at start-up when the last one is older than this.
+enabled = true
+every = "24h"
+
+[notify]
+# macOS desktop notification for new arrivals (and restocks).
+desktop = true
+# Also notify when watched bags sell out or are delisted.
+sold_out = false
+
+[server]
+# Local web dashboard.
+enabled = true
+addr = "127.0.0.1:8787"
