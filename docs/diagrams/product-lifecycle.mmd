@@ -1,0 +1,22 @@
+---
+title: Bag lifecycle (products.status and events.kind)
+---
+stateDiagram-v2
+  state "available (baseline)" as Baseline
+  state "available" as Available
+  state "sold_out" as SoldOut
+  state "delisted" as Delisted
+
+  [*] --> Baseline: seen on its model's first scan<br/>(no event)
+  [*] --> Available: seen later<br/>event new
+  Baseline --> Available: seen again (last_seen updated)
+  Available --> Available: seen again (last_seen updated)
+
+  Available --> SoldOut: full scan, missing from listing,<br/>checkAvailability = false<br/>event sold_out
+  Available --> Delisted: full scan, missing from listing,<br/>store no longer knows the SKU<br/>event delisted
+  Baseline --> SoldOut: same as above
+  Baseline --> Delisted: same as above
+  Available --> Available: full scan, missing but still buyable<br/>(e.g. early access) — kept
+
+  SoldOut --> Available: listed again<br/>event restocked
+  Delisted --> Available: listed again<br/>event restocked

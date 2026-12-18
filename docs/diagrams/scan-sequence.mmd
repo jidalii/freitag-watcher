@@ -1,0 +1,43 @@
+---
+title: Quick and full scans (watch/scan.rs)
+---
+sequenceDiagram
+  autonumber
+  participant W as Watcher
+  participant S as scan.rs
+  participant C as Scraper
+  participant A as FREITAG API
+  participant D as Db (SQLite)
+
+  W->>S: run(kind, models)
+
+  alt Quick scan
+    S->>D: initialized_models()
+    opt models scanned for the first time
+      S->>C: all_in_stock(fresh)
+      C->>A: GET /query page 1, then other pages in parallel
+      A-->>C: products
+      S->>D: record_sightings(…, fresh) → baseline rows, no events
+    end
+    S->>D: known_skus(ready)
+    S->>C: newest(ready, known)
+    loop while the page has unknown SKUs (≤ 10 pages)
+      C->>A: GET /query?page=N (newest first)
+    end
+    S->>D: record_sightings → new / restocked events
+  else Full scan
+    S->>C: all_in_stock(models)
+    C->>A: GET /query, all pages in parallel
+    S->>D: record_sightings → new / restocked events
+    S->>D: available_skus(models)
+    Note over S: missing = available in DB but not listed
+    S->>C: availability(missing)
+    C->>A: POST /checkAvailability (chunks of 100)
+    A-->>C: [{sku, available}]
+    S->>D: touch(still buyable)
+    S->>D: mark_gone(false → sold_out, absent → delisted)
+  end
+
+  S-->>W: Outcome {report, requests, elapsed}
+  W->>D: record_scan
+  W-)W: log + desktop notification

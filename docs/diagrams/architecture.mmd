@@ -1,0 +1,60 @@
+---
+title: freitag-watcher modules
+---
+flowchart LR
+  user(["You"])
+  toml[/"freitag.toml"/]
+  api[("FREITAG Frontastic API<br/>/query · /checkAvailability · /getProductModels")]
+  sqlite[("SQLite<br/>data/freitag.db")]
+  mac(["macOS notifications<br/>(osascript)"])
+  browser(["Browser<br/>web/index.html"])
+
+  subgraph crate["src/"]
+    main["main.rs"]
+    cli["cli.rs<br/>commands + flag overrides"]
+    config["config.rs<br/>load + validate"]
+    model["model.rs<br/>Product · Status · Event"]
+    log["log.rs<br/>NY-time logging"]
+    subgraph scrape["scrape/"]
+      scraper["mod.rs<br/>Scraper: paging, concurrency, backoff"]
+      apiwire["api.rs<br/>wire types → Product"]
+    end
+    subgraph store["store/"]
+      db["mod.rs<br/>Db"]
+      schema["schema.sql"]
+    end
+    subgraph watch["watch/"]
+      watcher["mod.rs<br/>Watcher loop · Live status"]
+      scan["scan.rs<br/>quick + full scan"]
+      schedule["schedule.rs<br/>window + jitter"]
+      notify["notify.rs"]
+    end
+    web["web/mod.rs<br/>axum dashboard + JSON API"]
+  end
+
+  user --> main --> cli
+  cli --> config
+  toml --> config
+  cli --> watcher
+  cli --> web
+  cli --> db
+  cli --> scraper
+  watcher --> scan
+  watcher --> schedule
+  watcher --> notify
+  watcher --> db
+  scan --> scraper
+  scan --> db
+  scraper --> apiwire
+  apiwire --> model
+  db --> model
+  db --> schema
+  web --> db
+  web -- "Trigger (mpsc)" --> watcher
+  web -. "reads Live" .-> watcher
+  log --> schedule
+
+  scraper <--> api
+  db <--> sqlite
+  notify --> mac
+  browser <--> web

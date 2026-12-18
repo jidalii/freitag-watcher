@@ -1,0 +1,46 @@
+---
+title: SQLite schema (store/schema.sql)
+---
+erDiagram
+  products ||--o{ events : "has"
+  models ||--o{ products : "groups (by model code)"
+
+  products {
+    TEXT sku PK
+    TEXT model
+    TEXT name
+    TEXT color
+    TEXT category
+    INTEGER price_minor
+    INTEGER price_digits
+    TEXT currency
+    TEXT url
+    TEXT image
+    TEXT status "available | sold_out | delisted"
+    INTEGER baseline
+    TEXT first_seen
+    TEXT last_seen
+    TEXT status_changed_at
+  }
+  events {
+    INTEGER id PK
+    TEXT sku FK
+    TEXT kind "new | restocked | sold_out | delisted"
+    TEXT at
+  }
+  models {
+    TEXT model PK
+    TEXT initialized_at
+  }
+  scans {
+    INTEGER id PK
+    TEXT kind "quick | full"
+    TEXT started_at
+    INTEGER duration_ms
+    INTEGER ok
+    INTEGER requests
+    INTEGER seen
+    INTEGER new
+    INTEGER gone
+    TEXT error
+  }

@@ -6,3 +6,4 @@ data/
 watcher.log
 watcher.pid
 .backup-*.tar.gz
+.claude

@@ -1,0 +1,30 @@
+---
+title: Watcher loop (watch/mod.rs Phase)
+---
+stateDiagram-v2
+  [*] --> Starting
+  Starting --> FullScan: full scan due<br/>(never run, or older than every)
+  Starting --> QuickScan: otherwise
+  Starting --> Waiting: outside the scan window
+
+  Idle --> QuickScan: next_quick reached, inside window
+  Idle --> FullScan: next_full reached
+  Idle --> Waiting: next_quick reached, outside window
+  Idle --> QuickScan: dashboard "Scan now"
+  Idle --> FullScan: dashboard "Full scan"
+
+  Waiting --> Waiting: poll again later
+  Waiting --> QuickScan: window opens or "Scan now"
+  Waiting --> FullScan: next_full reached or "Full scan"
+
+  QuickScan --> Idle: ok, or network/5xx error
+  FullScan --> Idle: ok (next full in every)<br/>or error (retry in 30m)
+  QuickScan --> Backoff: 403 / 429
+  FullScan --> Backoff: 403 / 429
+
+  Backoff --> QuickScan: wait over<br/>(15m doubling to 4h, or Retry-After)
+  Backoff --> FullScan: wait over and full scan due
+
+  Idle --> [*]: Ctrl-C
+  Waiting --> [*]: Ctrl-C
+  Backoff --> [*]: Ctrl-C
